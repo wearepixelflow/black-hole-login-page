@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Time Dilation Portal | Gargantua Upgrade</title>
+    <!-- Three.js for 3D WebGL Rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- Premium Post-Processing Pipeline -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+
+    <!-- GSAP for Cinematic Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@200;400;500;700&family=Space+Mono:wght@400;700&display=swap');
+
+        :root {
+            --primary: #ffffff;
+            --tungsten: #ff8c42;
+            --teal: #00d2ff;
+            --alert: #ff4444;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Inter', sans-serif;
+            color: var(--primary);
+            user-select: none;
+            touch-action: none; /* Crucial for smooth touch dragging */
+        }
+
+        #webgl-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 1;
+        }
+
+        /* Cinematic overlays */
+        #vignette {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.9) 100%);
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* V3 Premium Film Grain Overlay */
+        #film-grain {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="noiseFilter"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23noiseFilter)"/></svg>');
+            opacity: 0.04;
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        /* UI Layer */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 10;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none; 
+        }
+
+        /* --- CINEMATIC HUD --- */
+        .hud-element {
+            position: absolute;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.65rem;
+            letter-spacing: 2px;
+            color: rgba(255, 255, 255, 0.7);
+            line-height: 1.6;
+            z-index: 5;
+            opacity: 0; /* Added for premium boot flicker */
+        }
+
+        .hud-element strong {
+            color: white;
+            font-weight: 700;
+        }
+
+        .corner-bracket {
+            position: absolute;
+            width: 12px; height: 12px;
+            border: 1px solid rgba(255,255,255,0.4);
+        }
+
+        #hud-tl { top: 40px; left: 40px; }
+        #hud-tl .corner-bracket { top: -8px; left: -8px; border-right: none; border-bottom: none; }
+
+        #hud-tr { top: 40px; right: 40px; text-align: right; }
+        #hud-tr .corner-bracket { top: -8px; right: -8px; border-left: none; border-bottom: none; }
+
+        #hud-bl { 
+            bottom: 40px; left: 40px; 
+            display: flex; align-items: center; gap: 15px; 
+            transition: opacity 0.3s ease;
+        }
+        #hud-bl .corner-bracket { bottom: -12px; left: -12px; border-right: none; border-top: none; }
+        
+        .target-icon {
+            width: 32px; height: 32px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            position: relative;
+        }
+        .target-icon::after {
+            content: ''; position: absolute;
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 4px; height: 4px; background: white; border-radius: 50%;
+        }
+
+        #sys-status { color: var(--alert); transition: color 0.5s ease; }
+
+        /* --- LOGIN CARD --- */
+        #login-card {
+            width: 440px;
+            padding: 40px 50px;
+            background: rgba(15, 15, 18, 0.25);
+            backdrop-filter: blur(20px) saturate(130%);
+            -webkit-backdrop-filter: blur(20px) saturate(130%);
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8), 
+                        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+            opacity: 0;
+            transform: scale(0.9) translateZ(-50px);
+            pointer-events: none; 
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        .card-header { text-align: center; margin-bottom: 5px; }
+        .card-header h2 { font-weight: 400; font-size: 1.2rem; letter-spacing: 5px; margin-bottom: 8px; }
+        .card-header p { font-size: 0.75rem; color: rgba(255, 255, 255, 0.5); }
+
+        .input-group { display: flex; flex-direction: column; gap: 8px; }
+        .input-group label {
+            font-size: 0.65rem; color: rgba(255, 255, 255, 0.6);
+            font-family: 'Space Mono', monospace; letter-spacing: 1.5px;
+        }
+        
+        .input-wrapper { position: relative; width: 100%; }
+        
+        input {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 4px;
+            padding: 14px 16px;
+            color: white;
+            font-size: 0.95rem;
+            font-family: 'Inter', sans-serif;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        /* V3 Focus Rings */
+        input:focus { 
+            border-color: var(--teal); 
+            box-shadow: 0 0 15px rgba(0, 210, 255, 0.2), inset 0 0 10px rgba(0, 210, 255, 0.1);
+        }
+        input::placeholder { color: rgba(255, 255, 255, 0.2); }
+        
+        /* V3 Password Stability Meter */
+        .stability-meter-container {
+            width: 100%; height: 3px; background: rgba(255,255,255,0.1);
+            margin-top: 6px; border-radius: 2px; overflow: hidden; position: relative;
+        }
+        .stability-meter {
+            height: 100%; width: 0%; background: var(--alert);
+            transition: width 0.4s ease, background-color 0.4s ease, box-shadow 0.4s ease;
+            box-shadow: 0 0 10px var(--alert);
+        }
+
+        .eye-icon {
+            position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+            width: 16px; height: 16px; opacity: 0.4; cursor: pointer;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>') no-repeat center;
+        }
+
+        button {
+            margin-top: 5px;
+            padding: 16px;
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.25);
+            border-radius: 4px;
+            color: white;
+            font-family: 'Space Mono', monospace;
+            letter-spacing: 4px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        button:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.6); }
+
+        .secure-status {
+            text-align: center; font-size: 0.55rem; font-family: 'Space Mono', monospace;
+            letter-spacing: 2px; color: rgba(255, 255, 255, 0.3); margin-top: 5px;
+        }
+        
+        .dash-indicators {
+            display: flex; justify-content: center; gap: 6px; margin-top: 10px;
+        }
+        .dash-indicators span {
+            display: block; width: 14px; height: 2px; background: rgba(255,255,255,0.2);
+        }
+        .dash-indicators span:nth-child(2) { background: rgba(255,255,255,0.8); }
+
+        /* Transition overlay */
+        #warp-flash {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #fff; opacity: 0; pointer-events: none; z-index: 100;
+        }
+
+        /* V4: God-Level Dashboard */
+        #dashboard {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, #080c11 0%, #000000 100%);
+            z-index: 90; display: none; flex-direction: column;
+            color: white; padding: 60px 80px; opacity: 0;
+            overflow: hidden;
+        }
+
+        /* Subtle atmospheric grid */
+        #dashboard::before {
+            content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: linear-gradient(rgba(0, 210, 255, 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0, 210, 255, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px; pointer-events: none; opacity: 0.5;
+            z-index: 0;
+        }
+
+        .dash-nav {
+            display: flex; justify-content: space-between; border-bottom: 1px solid rgba(0, 210, 255, 0.15);
+            padding-bottom: 25px; margin-bottom: auto; font-family: 'Space Mono', monospace;
+            letter-spacing: 6px; font-size: 0.75rem; color: var(--teal); text-transform: uppercase;
+            position: relative; z-index: 2;
+        }
+        
+        .dash-content {
+            margin: auto; text-align: center; position: relative; z-index: 2;
+        }
+
+        .dash-content h1 { 
+            font-weight: 200; font-size: 4rem; letter-spacing: 16px; 
+            text-transform: uppercase; margin-bottom: 20px;
+            text-shadow: 0 0 40px rgba(255,255,255,0.2);
+            margin-right: -16px; /* Offset for letter spacing centering */
+        }
+
+        .dash-content p {
+            color: rgba(255, 255, 255, 0.4); font-family: 'Space Mono', monospace;
+            letter-spacing: 8px; font-size: 0.85rem; text-transform: uppercase;
+            margin-right: -8px;
+        }
+
+        .dash-footer {
+            margin-top: auto; display: flex; justify-content: space-between;
+            font-family: 'Space Mono', monospace; font-size: 0.6rem; color: rgba(255,255,255,0.25);
+            letter-spacing: 4px; text-transform: uppercase; position: relative; z-index: 2;
+        }
+
+        /* Interaction hint for desktop */
+        #cursor-hint {
+            position: fixed; width: 40px; height: 40px; border: 1px solid rgba(255,255,255,0.5);
+            border-radius: 50%; pointer-events: none; z-index: 999; transform: translate(-50%, -50%);
+            display: none; transition: width 0.2s, height 0.2s, border-color 0.2s;
+        }
+        #cursor-hint.dragging {
+            width: 20px; height: 20px; border-color: var(--teal); background: rgba(0, 210, 255, 0.2);
+        }
+
+        /* V3 Audio Toggle */
+        #audio-toggle {
+            pointer-events: auto;
+            cursor: pointer;
+            transition: opacity 0.3s ease, color 0.3s ease;
+            display: inline-block;
+            margin-top: 8px;
+            color: var(--teal);
+        }
+        #audio-toggle:hover { opacity: 1 !important; color: white; }
+
+    </style>
+</head>
+<body>
+
+    <div id="webgl-container"></div>
+    <div id="vignette"></div>
+    <div id="film-grain"></div>
+    <div id="cursor-hint"></div>
+
+    <!-- HUD Elements -->
+    <div id="hud-tl" class="hud-element">
+        <div class="corner-bracket"></div>
+        <strong>EVENT HORIZON</strong><br>GRAVITY STABILIZATION REQUIRED
+    </div>
+    
+    <div id="hud-tr" class="hud-element">
+        <div class="corner-bracket"></div>
+        <strong>SYSTEM</strong><br><span id="sys-status">UNSTABLE</span><br>
+        <div id="audio-toggle">[AUDIO: ON]</div>
+    </div>
+    
+    <div id="hud-bl" class="hud-element">
+        <div class="corner-bracket"></div>
+        <div class="target-icon"></div>
+        <div><strong id="drag-hint">CLICK & DRAG</strong><br>TO STABILIZE HORIZON</div>
+    </div>
+
+    <!-- Main UI Layer -->
+    <div id="ui-layer">
+        <div id="login-card">
+            <div class="card-header">
+                <h2>ACCESS PORTAL</h2>
+                <p>Align reality. Verify identity.</p>
+            </div>
+            
+            <div class="input-group">
+                <label>USERNAME</label>
+                <div class="input-wrapper">
+                    <input type="text" placeholder="Enter identifier" autocomplete="off">
+                </div>
+            </div>
+            
+            <div class="input-group">
+                <label>PASSWORD</label>
+                <div class="input-wrapper">
+                    <input type="password" id="password-input" placeholder="Enter password" autocomplete="off">
+                    <div class="eye-icon"></div>
+                </div>
+                <div class="stability-meter-container">
+                    <div class="stability-meter" id="pass-meter"></div>
+                </div>
+            </div>
+            
+            <button id="auth-btn">AUTHENTICATE</button>
+            
+            <div class="secure-status">
+                SECURE CONNECTION ESTABLISHED
+                <div class="dash-indicators"><span></span><span></span><span></span></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="warp-flash"></div>
+
+    <!-- V4 Dashboard HTML Structure -->
+    <div id="dashboard">
+        <div class="dash-nav">
+            <span class="scramble-text" data-text="DIMENSION//OS">_</span>
+            <span class="scramble-text" data-text="USER: VERIFIED">_</span>
+        </div>
+        <div class="dash-content">
+            <h1 class="scramble-text" data-text="WELCOME BACK">_</h1>
+            <p class="scramble-text" data-text="SPACE-TIME CONTINUUM STABILIZED">_</p>
+        </div>
+        <div class="dash-footer">
+            <span class="scramble-text" data-text="SYS.LATENCY: 0.004ms">_</span>
+            <span class="scramble-text" data-text="GRAVITY: NOMINAL">_</span>
+        </div>
+    </div>
+
+    <!-- Shaders -->
+    <!-- Vertex Shader -->
+    <script type="x-shader/x-vertex" id="vertexShader">
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+    </script>
+
+    <!-- Fragment Shader: The Gargantua Upgrade -->
+    <script type="x-shader/x-fragment" id="fragmentShader">
+        uniform float uTime;
+        uniform float uStabilize; 
+        uniform float uAspect;
+        uniform float uExposure;
+        varying vec2 vUv;
+
+        // --- NOISE FUNCTIONS ---
+        float random(vec2 st) {
+            return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123);
+        }
+        float noise(vec2 st) {
+            vec2 i = floor(st);
+            vec2 f = fract(st);
+            float a = random(i); float b = random(i + vec2(1.0, 0.0));
+            float c = random(i + vec2(0.0, 1.0)); float d = random(i + vec2(1.0, 1.0));
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+        }
+        float fbm(vec2 st) {
+            float v = 0.0; float a = 0.5; vec2 shift = vec2(100.0);
+            mat2 rot = mat2(cos(0.5), sin(0.5), -sin(0.5), cos(0.5));
+            for (int i = 0; i < 5; ++i) {
+                v += a * noise(st); st = rot * st * 2.0 + shift; a *= 0.5;
+            }
+            return v;
+        }
+
+        void main() {
+            // Coordinate Setup
+            vec2 uv = vUv - 0.5;
+            uv.x *= uAspect; // Maintain perfect circles across window sizes
+            
+            float chaos = 1.0 - uStabilize;
+            float rBase = length(uv);
+
+            // 1. Interactive Gravitational Twist (Applies BEFORE shaping)
+            float twist = chaos * 15.0 * exp(-rBase * 6.0); 
+            float angle = atan(uv.y, uv.x) + twist;
+            
+            // Reconstruct warped coordinates
+            vec2 p = vec2(cos(angle), sin(angle)) * rBase;
+            float pr = length(p);
+
+            // 2. The Singularity (Event Horizon)
+            float horizon = 0.15;
+            float isVoid = smoothstep(horizon - 0.005, horizon + 0.005, pr);
+
+            // 3. The Lensed Halo (Back of the Accretion Disk bent over the top/bottom)
+            float haloRadius = horizon * 1.5;
+            float haloThickness = abs(pr - haloRadius);
+            
+            // Pinch the halo at the equator to simulate 3D occlusion
+            float pinch = smoothstep(0.0, 0.15, abs(p.y));
+            
+            // Core halo band + outer glow
+            float halo = exp(-haloThickness * 40.0) * pinch;
+            halo += exp(-haloThickness * 10.0) * 0.4 * pinch;
+
+            // 4. The Front Accretion Disk
+            float diskY = abs(p.y);
+            float diskX = abs(p.x);
+            
+            // Inner Cutout (The ISCO - Innermost Stable Circular Orbit)
+            // Simulated as an ellipse to give 3D perspective
+            float innerEllipse = length(vec2(p.x, p.y * 5.0));
+            float diskCutout = smoothstep(horizon * 1.1, horizon * 1.4, innerEllipse);
+            
+            // Main horizontal piercing beam + secondary soft glow
+            float frontDisk = exp(-diskY * 80.0) * diskCutout;
+            frontDisk += exp(-diskY * 15.0) * 0.5 * diskCutout; 
+            
+            // Fade out towards the horizontal edges
+            frontDisk *= smoothstep(1.3, 0.3, diskX);
+
+            // 5. Texture & Volumetric Details (FBM Noise)
+            // Concentric bands for the Halo
+            vec2 polar = vec2(atan(p.y, p.x), pr);
+            float nHalo = fbm(vec2(polar.x * 4.0 - uTime * 0.1, pr * 50.0));
+            halo *= (nHalo * 0.7 + 0.3);
+            
+            // Horizontal streaks for the Front Disk
+            float nDisk = fbm(vec2(p.x * 10.0 - uTime * 0.4, p.y * 100.0));
+            frontDisk *= (nDisk * 0.8 + 0.2);
+
+            // 6. Composition
+            // The front disk is completely in front. The halo is masked by the black hole.
+            float density = (halo * isVoid) + frontDisk;
+
+            // Add deep space nebula dust caught in the gravity well
+            float nebula = fbm(p * 3.0 + uTime * 0.02) * 0.1;
+            nebula *= smoothstep(0.0, 0.6, pr); 
+            density += nebula;
+
+            // 7. Cinematic Color Grading (Interstellar Palette)
+            vec3 cDark = vec3(0.2, 0.05, 0.01);      // Deep space amber
+            vec3 cMid = vec3(1.0, 0.45, 0.15);       // Searing copper/orange
+            vec3 cLight = vec3(1.0, 0.95, 0.9);      // Blow-out white
+            
+            vec3 color = mix(vec3(0.0), cDark, smoothstep(0.0, 0.15, density));
+            color = mix(color, cMid, smoothstep(0.15, 0.4, density));
+            color = mix(color, cLight, smoothstep(0.4, 1.0, density));
+
+            // 8. Doppler Beaming Physics
+            // Accretion disk moving towards camera (left side) is brighter/bluer
+            float doppler = 1.0 - p.x * 0.6;
+            color *= mix(1.0, doppler, smoothstep(0.0, 1.0, pr * 2.0));
+
+            // 9. Lensed Background Stars (Generated in-shader for perfect gravity physics)
+            vec2 starPos = p * 150.0;
+            float starGrid = random(floor(starPos));
+            float starShape = smoothstep(0.4, 0.0, length(fract(starPos) - 0.5));
+            float lensedStars = smoothstep(0.98, 1.0, starGrid) * starShape;
+            
+            // Stars disappear behind the event horizon and the bright plasma
+            lensedStars *= smoothstep(horizon * 1.05, horizon * 1.5, pr); 
+            lensedStars *= smoothstep(0.4, 0.0, density); 
+            
+            // Add subtle color to stars (some blue, some orange)
+            vec3 starColor = mix(vec3(0.5, 0.8, 1.0), vec3(1.0, 0.7, 0.4), random(floor(starPos) + 1.0));
+            color += starColor * lensedStars * 3.0 * isVoid;
+
+            // Enforce absolute Vantablack inside the Event Horizon
+            color *= isVoid;
+
+            // Global exposure boost + V3 Brightness Pulse
+            color *= 1.4 * uExposure;
+
+            // 10. Blend with Three.js Background
+            // Create an alpha mask that keeps the bright disk fully opaque but fades the edges
+            float alphaMask = smoothstep(1.0, 0.4, pr);
+            alphaMask = max(alphaMask, smoothstep(0.1, 0.5, density));
+
+            gl_FragColor = vec4(color, alphaMask);
+        }
+    </script>
+
+    <script>
+        /**
+         * TECHNICAL ARCHITECTURE
+         * V3: Premium Cinematic Upgrade
+         * Features: EffectComposer (Bloom + Aberration), Web Audio API Synth, 
+         * Parallax, Non-linear Drag Physics, Accessibility & Performance profiling.
+         */
+
+        // --- DEVICE & PERFORMANCE PROFILING ---
+        const isMobile = window.innerWidth < 768;
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const useBloom = !isMobile && !prefersReducedMotion; // Disable heavy post-processing on mobile/reduced motion
+
+        // --- CORE ENGINE SETUP ---
+        const container = document.getElementById('webgl-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 4;
+
+        // V3 Parallax Targets
+        let mouseX = 0, mouseY = 0;
+        let targetX = 0, targetY = 0;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // Hard cap to prevent lag on 4K displays
+        container.appendChild(renderer.domElement);
+
+        let time = 0;
+        let clock = new THREE.Clock();
+        let timeScaleTarget = 1.0; 
+        let currentTimeScale = 1.0;
+
+        // --- POST-PROCESSING PIPELINE ---
+        let composer, aberrationPass;
+        
+        // Custom Chromatic Aberration Shader
+        const AberrationShader = {
+            uniforms: {
+                "tDiffuse": { value: null },
+                "uDistortion": { value: 0.0 }
+            },
+            vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `
+                uniform sampler2D tDiffuse;
+                uniform float uDistortion;
+                varying vec2 vUv;
+                void main() {
+                    vec2 offset = vec2(uDistortion * 0.01, 0.0);
+                    float r = texture2D(tDiffuse, vUv + offset).r;
+                    float g = texture2D(tDiffuse, vUv).g;
+                    float b = texture2D(tDiffuse, vUv - offset).b;
+                    gl_FragColor = vec4(r, g, b, 1.0);
+                }
+            `
+        };
+
+        if (useBloom) {
+            composer = new THREE.EffectComposer(renderer);
+            composer.addPass(new THREE.RenderPass(scene, camera));
+            
+            // Core Plasma Bloom
+            const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.2, 0.5, 0.85);
+            composer.addPass(bloomPass);
+
+            // Aberration (Activated during warp)
+            aberrationPass = new THREE.ShaderPass(AberrationShader);
+            composer.addPass(aberrationPass);
+        }
+
+        // --- THE PORTAL SYSTEM ---
+        const geometry = new THREE.PlaneGeometry(12, 12);
+        const uniforms = {
+            uTime: { value: 0.0 },
+            uStabilize: { value: 0.0 },
+            uAspect: { value: window.innerWidth / window.innerHeight },
+            uExposure: { value: 1.0 } // Normal baseline
+        };
+
+        const material = new THREE.ShaderMaterial({
+            vertexShader: document.getElementById('vertexShader').textContent,
+            fragmentShader: document.getElementById('fragmentShader').textContent,
+            uniforms: uniforms,
+            transparent: true,
+            depthWrite: false
+        });
+
+        const portal = new THREE.Mesh(geometry, material);
+        scene.add(portal);
+
+        // --- GENERATE CIRCULAR PARTICLE TEXTURE ---
+        // Creates a soft glowing dot instead of default WebGL squares
+        function createGlowTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 32;
+            canvas.height = 32;
+            const ctx = canvas.getContext('2d');
+            const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+            gradient.addColorStop(0, 'rgba(255,255,255,1)');
+            gradient.addColorStop(0.3, 'rgba(255,255,255,0.8)');
+            gradient.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 32, 32);
+            return new THREE.CanvasTexture(canvas);
+        }
+        const particleTexture = createGlowTexture();
+
+        // --- PARALLAX STARFIELD ---
+        const starsGeometry = new THREE.BufferGeometry();
+        const starsCount = isMobile ? 1500 : 3500; // Profile scaling
+        const posArray = new Float32Array(starsCount * 3);
+        const colArray = new Float32Array(starsCount * 3);
+
+        for(let i = 0; i < starsCount * 3; i+=3) {
+            posArray[i] = (Math.random() - 0.5) * 30;
+            posArray[i+1] = (Math.random() - 0.5) * 30;
+            posArray[i+2] = (Math.random() - 0.5) * 20;
+            const isWarm = Math.random() > 0.6;
+            colArray[i] = 1.0; 
+            colArray[i+1] = isWarm ? 0.6 + Math.random()*0.2 : 0.8 + Math.random()*0.2; 
+            colArray[i+2] = isWarm ? 0.3 + Math.random()*0.2 : 0.9 + Math.random()*0.1; 
+        }
+
+        starsGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        starsGeometry.setAttribute('color', new THREE.BufferAttribute(colArray, 3));
+        
+        const starsMaterial = new THREE.PointsMaterial({
+            size: 0.05, // Increased slightly to compensate for soft edges
+            vertexColors: true, 
+            transparent: true, 
+            opacity: 0.8, 
+            blending: THREE.AdditiveBlending,
+            map: particleTexture,
+            depthWrite: false // Prevents overlapping particles from clipping each other
+        });
+        const starMesh = new THREE.Points(starsGeometry, starsMaterial);
+        scene.add(starMesh);
+
+        // --- AUDIO ENGINE (Web Audio API) ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx, droneOsc, droneGain;
+        let isAudioEnabled = true;
+        let audioInitialized = false;
+
+        const audioToggle = document.getElementById('audio-toggle');
+        audioToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isAudioEnabled = !isAudioEnabled;
+            audioToggle.innerText = isAudioEnabled ? '[AUDIO: ON]' : '[AUDIO: OFF]';
+            audioToggle.style.color = isAudioEnabled ? 'var(--teal)' : 'rgba(255,255,255,0.5)';
+            if(isAudioEnabled && !audioInitialized) initAudio();
+            else if(audioInitialized && audioCtx) {
+                if(isAudioEnabled) audioCtx.resume();
+                else audioCtx.suspend();
+            }
+        });
+
+        function initAudio() {
+            if(audioInitialized || !isAudioEnabled || prefersReducedMotion) return;
+            try {
+                audioCtx = new AudioContext();
+                droneOsc = audioCtx.createOscillator();
+                droneOsc.type = 'sine';
+                droneOsc.frequency.value = 35; // Deep Sub
+                
+                droneGain = audioCtx.createGain();
+                droneGain.gain.value = 0; // Starts silent
+                
+                droneOsc.connect(droneGain);
+                droneGain.connect(audioCtx.destination);
+                droneOsc.start();
+                audioInitialized = true;
+            } catch(e) { console.warn("Audio Context init failed."); }
+        }
+
+        function playWhoosh() {
+            if(!isAudioEnabled || !audioInitialized || !audioCtx) return;
+            const wOsc = audioCtx.createOscillator();
+            const wGain = audioCtx.createGain();
+            wOsc.type = 'triangle';
+            wOsc.connect(wGain);
+            wGain.connect(audioCtx.destination);
+            
+            wOsc.frequency.setValueAtTime(120, audioCtx.currentTime);
+            wOsc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + 1.5);
+            wGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+            wGain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1.5);
+            
+            wOsc.start(audioCtx.currentTime);
+            wOsc.stop(audioCtx.currentTime + 1.5);
+        }
+
+        // --- INTERACTION STATE ---
+        let isDragging = false;
+        let startX = 0;
+        let isUIRevealed = false;
+        let authTriggered = false;
+
+        const uiLayer = document.getElementById('ui-layer');
+        const loginCard = document.getElementById('login-card');
+        const cursorHint = document.getElementById('cursor-hint');
+        const hudPrompt = document.getElementById('hud-bl');
+        const sysStatus = document.getElementById('sys-status');
+        const huds = document.querySelectorAll('.hud-element');
+
+        // Mobile Accessibility
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+            document.getElementById('drag-hint').innerText = "SWIPE TO STABILIZE";
+        }
+
+        // Premium Boot Sequence
+        window.addEventListener('load', () => {
+            if (prefersReducedMotion) {
+                huds.forEach(h => h.style.opacity = 1);
+                triggerReveal(true);
+                return;
+            }
+            gsap.fromTo(huds, 
+                { opacity: 0 }, 
+                { opacity: 1, duration: 0.08, repeat: 3, yoyo: true, ease: "power1.inOut", delay: 0.4,
+                  onComplete: () => gsap.to(huds, { opacity: 1, duration: 0.3, ease: "power2.out" }) }
+            );
+        });
+
+        // Mouse Parallax & Custom Cursor
+        window.addEventListener('mousemove', (e) => {
+            initAudio(); // Initialize audio context on first intentional interaction
+            
+            // Map coordinates for Parallax (only if not jumping)
+            if (!authTriggered && !prefersReducedMotion) {
+                targetX = (e.clientX / window.innerWidth) * 2 - 1;
+                targetY = -(e.clientY / window.innerHeight) * 2 + 1;
+            }
+
+            if (window.matchMedia("(pointer: fine)").matches) {
+                cursorHint.style.display = 'block';
+                cursorHint.style.left = e.clientX + 'px';
+                cursorHint.style.top = e.clientY + 'px';
+            }
+        });
+
+        // Auto-reveal Timeout (Accessibility)
+        let inactivityTimer = setTimeout(() => {
+            if(!isUIRevealed && !isDragging) triggerReveal();
+        }, 12000); 
+
+        // Keyboard Access
+        document.addEventListener('keydown', (e) => {
+            initAudio();
+            if((e.key === 'Tab' || e.key === 'Enter') && !isUIRevealed) {
+                e.preventDefault();
+                clearTimeout(inactivityTimer);
+                triggerReveal();
+            }
+        });
+
+        // The Drag Mechanic
+        window.addEventListener('pointerdown', (e) => {
+            initAudio();
+            if (isUIRevealed || authTriggered) return;
+            clearTimeout(inactivityTimer);
+            isDragging = true;
+            startX = e.clientX;
+            cursorHint.classList.add('dragging');
+            gsap.to(hudPrompt, { opacity: 0.2, duration: 0.3 });
+        });
+
+        window.addEventListener('pointermove', (e) => {
+            if (!isDragging || isUIRevealed || authTriggered) return;
+            
+            const deltaX = Math.max(0, e.clientX - startX);
+            let rawProgress = deltaX / (window.innerWidth * 0.4); 
+            
+            // V3 Non-linear drag physics (heavy early, snaps at 80%)
+            let progress = rawProgress < 0.8 ? Math.pow(rawProgress, 1.4) : rawProgress + (rawProgress - 0.8) * 2;
+            progress = Math.min(progress, 1.0);
+
+            // Sync Sound Design to gravity physics
+            if(audioInitialized && isAudioEnabled && droneGain) {
+                droneGain.gain.setTargetAtTime(progress * 0.4, audioCtx.currentTime, 0.1);
+                droneOsc.frequency.setTargetAtTime(35 + (progress * 30), audioCtx.currentTime, 0.1);
+            }
+
+            gsap.to(uniforms.uStabilize, { value: progress, duration: 0.1 });
+            if (progress >= 0.95 && !isUIRevealed) triggerReveal();
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (isUIRevealed || authTriggered) return;
+            isDragging = false;
+            cursorHint.classList.remove('dragging');
+            
+            gsap.to(uniforms.uStabilize, { value: 0, duration: 2.0, ease: "elastic.out(1, 0.4)" });
+            gsap.to(hudPrompt, { opacity: 1, duration: 0.5 });
+
+            if(audioInitialized && isAudioEnabled && droneGain) {
+                droneGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.5);
+                droneOsc.frequency.setTargetAtTime(35, audioCtx.currentTime, 0.5);
+            }
+        });
+
+        // --- CINEMATIC REVEAL SEQUENCE ---
+        function triggerReveal(instant = false) {
+            isUIRevealed = true;
+            isDragging = false;
+            cursorHint.style.display = 'none';
+            
+            if(audioInitialized && isAudioEnabled && droneGain) {
+                droneGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.2); // Silence the drone
+            }
+
+            // The Event Horizon Brightness Pulse 
+            if (!instant && !prefersReducedMotion) {
+                gsap.to(uniforms.uExposure, { 
+                    value: 3.5, duration: 0.15, yoyo: true, repeat: 1, ease: "power2.out" 
+                });
+            }
+
+            gsap.to(uniforms.uStabilize, { value: 1.0, duration: instant ? 0 : 0.6, ease: "power2.out" });
+            gsap.to(hudPrompt, { opacity: 0, duration: 0.4 });
+
+            uiLayer.style.pointerEvents = 'auto';
+            loginCard.style.pointerEvents = 'auto';
+
+            sysStatus.innerText = 'STABLE';
+            sysStatus.style.color = 'var(--teal)';
+
+            gsap.to(loginCard, {
+                opacity: 1, scale: 1, z: 0, 
+                duration: instant ? 0 : 1.5, ease: "expo.out", delay: instant ? 0 : 0.1
+            });
+        }
+
+        // --- PASSWORD METER & DILATION ---
+        const passwordInput = document.getElementById('password-input');
+        const passMeter = document.getElementById('pass-meter');
+        
+        passwordInput.addEventListener('input', (e) => {
+            // Time Dilation
+            if (!prefersReducedMotion) {
+                timeScaleTarget = 0.01; 
+                gsap.to(loginCard, {
+                    boxShadow: "0 40px 100px rgba(0, 210, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.3)",
+                    duration: 0.1, yoyo: true, repeat: 1
+                });
+                clearTimeout(window.dilationTimeout);
+                window.dilationTimeout = setTimeout(() => { timeScaleTarget = 1.0; }, 200);
+            }
+
+            // Real-time Gravitational Stability Grading
+            let val = e.target.value;
+            let strength = Math.min(100, (val.length * 8) + (/[A-Z]/.test(val) ? 15 : 0) + (/[0-9]/.test(val) ? 15 : 0) + (/[^A-Za-z0-9]/.test(val) ? 20 : 0));
+            
+            passMeter.style.width = strength + '%';
+            if(strength < 40) passMeter.style.background = 'var(--alert)';
+            else if(strength < 80) passMeter.style.background = 'var(--tungsten)';
+            else passMeter.style.background = 'var(--teal)';
+            passMeter.style.boxShadow = `0 0 10px ${passMeter.style.background}`;
+        });
+
+        // --- THE AUTHENTICATION JUMP ---
+        const authBtn = document.getElementById('auth-btn');
+        const warpFlash = document.getElementById('warp-flash');
+        const dashboard = document.getElementById('dashboard');
+
+        authBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (authTriggered) return;
+            authTriggered = true;
+
+            // Loading / Verifying Scramble Effect
+            const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%&*";
+            const origText = "AUTHENTICATE";
+            let scrambles = 0;
+            
+            if (prefersReducedMotion) {
+                authBtn.innerText = "SYSTEM OVERRIDE";
+                executeWarpSequence();
+            } else {
+                let scrambleInterval = setInterval(() => {
+                    authBtn.innerText = Array.from({length: origText.length}).map(() => chars[Math.floor(Math.random()*chars.length)]).join('');
+                    scrambles++;
+                    if(scrambles > 15) {
+                        clearInterval(scrambleInterval);
+                        authBtn.innerText = "SYSTEM OVERRIDE";
+                        authBtn.style.color = "var(--teal)";
+                        authBtn.style.borderColor = "var(--teal)";
+                        executeWarpSequence();
+                    }
+                }, 40);
+            }
+        });
+
+        function executeWarpSequence() {
+            playWhoosh(); // V3 Sound Design
+
+            // UI Implosion
+            gsap.to(loginCard, { scale: 0, opacity: 0, rotationZ: -10, duration: 0.7, ease: "power4.in" });
+            gsap.to('.hud-element', { opacity: 0, duration: 0.5 });
+            
+            if (prefersReducedMotion) {
+                transitionToDashboard();
+                return;
+            }
+
+            // Reality Collapse 
+            gsap.to(uniforms.uStabilize, { value: -1.0, duration: 1.8, ease: "power2.in" });
+            
+            // V3 Aberration Tear
+            if (useBloom && aberrationPass) {
+                gsap.to(aberrationPass.uniforms.uDistortion, { value: 3.5, duration: 1.8, ease: "power2.in" });
+            }
+
+            // Camera Fly-Through
+            gsap.to(camera.position, { z: -8, duration: 2.2, ease: "expo.in", delay: 0.4 });
+            gsap.to(starsMaterial, { size: 0.15, duration: 1.8, delay: 0.4 });
+
+            gsap.to(warpFlash, {
+                opacity: 1, duration: 0.15, delay: 2.3,
+                onComplete: transitionToDashboard
+            });
+        }
+
+        // --- V4 TEXT SCRAMBLER ENGINE ---
+        class TextScrambler {
+            constructor(el) {
+                this.el = el;
+                this.chars = '!<>-_\\\\/[]{}—=+*^?#01X';
+                this.update = this.update.bind(this);
+            }
+            setText(newText) {
+                const oldText = this.el.innerText;
+                const length = Math.max(oldText.length, newText.length);
+                const promise = new Promise((resolve) => this.resolve = resolve);
+                this.queue = [];
+                for (let i = 0; i < length; i++) {
+                    const from = oldText[i] || '';
+                    const to = newText[i] || '';
+                    const start = Math.floor(Math.random() * 40);
+                    const end = start + Math.floor(Math.random() * 40);
+                    this.queue.push({ from, to, start, end });
+                }
+                cancelAnimationFrame(this.frameRequest);
+                this.frame = 0;
+                this.update();
+                return promise;
+            }
+            update() {
+                let output = '';
+                let complete = 0;
+                for (let i = 0, n = this.queue.length; i < n; i++) {
+                    let { from, to, start, end, char } = this.queue[i];
+                    if (this.frame >= end) {
+                        complete++;
+                        output += to;
+                    } else if (this.frame >= start) {
+                        if (!char || Math.random() < 0.28) {
+                            char = this.randomChar();
+                            this.queue[i].char = char;
+                        }
+                        // Gives the scrambled characters a cyan highlight
+                        output += `<span style="color: var(--teal); opacity: 0.8;">${char}</span>`;
+                    } else {
+                        output += from;
+                    }
+                }
+                this.el.innerHTML = output;
+                if (complete === this.queue.length) {
+                    this.resolve();
+                } else {
+                    this.frameRequest = requestAnimationFrame(this.update);
+                    this.frame++;
+                }
+            }
+            randomChar() {
+                return this.chars[Math.floor(Math.random() * this.chars.length)];
+            }
+        }
+
+        function transitionToDashboard() {
+            container.style.display = 'none';
+            document.getElementById('vignette').style.display = 'none';
+            document.getElementById('film-grain').style.display = 'none';
+            dashboard.style.display = 'flex';
+            
+            // Fade in dashboard background
+            gsap.to(dashboard, { opacity: 1, duration: 1.0 });
+            gsap.to(warpFlash, { opacity: 0, duration: 1.5, delay: 0.2 });
+            
+            // Trigger Text Decryption Scrambler
+            const scrambleElements = document.querySelectorAll('.scramble-text');
+            scrambleElements.forEach((el, index) => {
+                const scrambler = new TextScrambler(el);
+                const targetText = el.getAttribute('data-text');
+                el.innerText = ""; // Clear initial text
+                
+                // Stagger the scrambling effect based on element position
+                setTimeout(() => {
+                    scrambler.setText(targetText);
+                }, index * 200 + 400); // Wait for flash to partially fade, then stagger
+            });
+            
+            // Cleanup Audio context
+            if(audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+        }
+
+        // --- RENDER LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            currentTimeScale += (timeScaleTarget - currentTimeScale) * 0.1;
+            time += delta * currentTimeScale;
+            uniforms.uTime.value = time;
+
+            const positions = starMesh.geometry.attributes.position.array;
+            for(let i = 2; i < positions.length; i+=3) {
+                positions[i] += 1.5 * delta * currentTimeScale; 
+                if (positions[i] > camera.position.z) positions[i] = -20; 
+            }
+            starMesh.geometry.attributes.position.needsUpdate = true;
+            
+            // Camera Parallax & Drift
+            if (!authTriggered && !prefersReducedMotion) {
+                // Subtle sine drift
+                let idleX = Math.sin(time * 0.15) * 0.08;
+                let idleY = Math.cos(time * 0.1) * 0.08;
+                
+                // Mouse parallax lerp (max offset 0.15)
+                mouseX += (targetX * 0.15 - mouseX) * 0.05;
+                mouseY += (targetY * 0.15 - mouseY) * 0.05;
+
+                camera.position.x = idleX + mouseX;
+                camera.position.y = idleY + mouseY;
+                camera.lookAt(0,0,0);
+            }
+
+            if (useBloom && composer) {
+                composer.render();
+            } else {
+                renderer.render(scene, camera);
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            if(useBloom && composer) composer.setSize(window.innerWidth, window.innerHeight);
+            uniforms.uAspect.value = window.innerWidth / window.innerHeight;
+        });
+
+        animate();
+    </script>
+</body>
+</html>
